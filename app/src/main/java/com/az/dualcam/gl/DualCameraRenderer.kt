@@ -57,7 +57,9 @@ class DualCameraRenderer : GLSurfaceView.Renderer {
     private val texMatrices = Array(2) { FloatArray(16) }
     private val sourceSizes = arrayOf(Size(1920, 1080), Size(1280, 720))
     private val rotations = IntArray(2)
+    private val cropRotated = BooleanArray(2)
     private val mirrors = BooleanArray(2)
+    private var encoderErrorReported: Boolean = false
 
     private var surfaceWidth: Int = 1
     private var surfaceHeight: Int = 1
@@ -80,7 +82,12 @@ class DualCameraRenderer : GLSurfaceView.Renderer {
     fun setSourceTransform(slot: Int, size: Size, rotationDegrees: Int, mirror: Boolean) {
         if (slot !in 0..1) return
         sourceSizes[slot] = size
-        rotations[slot] = ((rotationDegrees % 360) + 360) % 360
+        val normalized = ((rotationDegrees % 360) + 360) % 360
+        // The SurfaceTexture transform matrix already carries part of the
+        // orientation; the extra shader rotation must be shifted by -90
+        // degrees or the preview comes out sideways (verified on device).
+        cropRotated[slot] = normalized == 90 || normalized == 270
+        rotations[slot] = (normalized + 270) % 360
         mirrors[slot] = mirror
         surfaceTextures[slot]?.setDefaultBufferSize(size.width, size.height)
     }
@@ -228,7 +235,7 @@ class DualCameraRenderer : GLSurfaceView.Renderer {
 
     private fun computeCrop(slot: Int, rectAspect: Float): FloatArray {
         val size = sourceSizes[slot]
-        val rotated = rotations[slot] == 90 || rotations[slot] == 270
+        val rotated = cropRotated[slot]
         val effectiveWidth = if (rotated) size.height else size.width
         val effectiveHeight = if (rotated) size.width else size.height
         val textureAspect = effectiveWidth.toFloat() / effectiveHeight.coerceAtLeast(1).toFloat()
@@ -272,6 +279,20 @@ class DualCameraRenderer : GLSurfaceView.Renderer {
             listener?.onRendererError("录像失败：编码器 Surface 无法用于 OpenGL")
             return
         }
+        val context = EGL14.eglGetCurrentContext()
+        val originalDraw = EGL14.eglGetCurrentSurface(EGL14.EGL_DRAW)
+        val originalRead = EGL14.eglGetCurrentSurface(EGL14.EGL_READ)
+        val activated = context != null &&
+            EGL14.eglMakeCurrent(display, eglSurface, eglSurface, context)
+        if (originalDraw != null && originalRead != null && context != null) {
+            EGL14.eglMakeCurrent(display, originalDraw, originalRead, context)
+        }
+        if (!activated) {
+            EGL14.eglDestroySurface(display, eglSurface)
+            listener?.onRendererError("录像失败：编码器画面无法激活")
+            return
+        }
+        encoderErrorReported = false
         encoderSurface = surface
         encoderEglSurface = eglSurface
         encoderEglDisplay = display
@@ -304,7 +325,14 @@ class DualCameraRenderer : GLSurfaceView.Renderer {
         val context = EGL14.eglGetCurrentContext() ?: return
         val originalDraw = EGL14.eglGetCurrentSurface(EGL14.EGL_DRAW)
         val originalRead = EGL14.eglGetCurrentSurface(EGL14.EGL_READ)
-        if (EGL14.eglMakeCurrent(display, target, target, context)) {
+        if (!EGL14.eglMakeCurrent(display, target, target, context)) {
+            if (!encoderErrorReported) {
+                encoderErrorReported = true
+                listener?.onRendererError("录像失败：编码器画面无法写入")
+            }
+            return
+        }
+        run {
             GLES20.glViewport(0, 0, encoderWidth, encoderHeight)
             drawScene(encoderWidth, encoderHeight)
             EGLExt.eglPresentationTimeANDROID(display, target, SystemClock.elapsedRealtimeNanos())
