@@ -1,0 +1,27 @@
+workflows:
+  android-apk:
+    name: Android APK
+    max_build_duration: 60
+    environment:
+      android: latest
+      java: 17
+      vars:
+        ANDROID_HOME: $ANDROID_SDK_ROOT
+    scripts:
+      - name: Point Gradle at the Android SDK
+        script: |
+          if [ -n "$ANDROID_SDK_ROOT" ]; then
+            echo "sdk.dir=$ANDROID_SDK_ROOT" > local.properties
+          elif [ -n "$ANDROID_HOME" ]; then
+            echo "sdk.dir=$ANDROID_HOME" > local.properties
+          fi
+      - name: Generate Gradle wrapper if missing
+        script: |
+          if [ ! -f gradlew ]; then
+            gradle wrapper --gradle-version 8.7
+          fi
+      - name: Build debug APK
+        script: |
+          ./gradlew assembleDebug
+    artifacts:
+      - app/build/outputs/apk/debug/*.apk
