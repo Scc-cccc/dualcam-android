@@ -3,7 +3,6 @@ workflows:
     name: Android APK
     max_build_duration: 60
     environment:
-      android: latest
       java: 17
       vars:
         ANDROID_HOME: $ANDROID_SDK_ROOT
