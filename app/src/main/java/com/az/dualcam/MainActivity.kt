@@ -267,7 +267,7 @@ class MainActivity : Activity(), DualCameraRenderer.Listener, DualCameraControll
 
     private fun updateModeUi() {
         modeButton.text = if (isPhotoMode) "拍照" else "录像"
-        shutterButton.text = if (isPhotoMode) "拍照" else "●"
+        shutterButton.text = "●"
         shutterButton.setTextColor(
             getColor(if (isPhotoMode) R.color.white else R.color.accent_red)
         )
@@ -456,7 +456,10 @@ class MainActivity : Activity(), DualCameraRenderer.Listener, DualCameraControll
     }
 
     override fun onRendererError(message: String) {
-        runOnUiThread { showMessage(message, toast = false) }
+        runOnUiThread {
+            if (isRecording) stopRecording()
+            showMessage(message, toast = false)
+        }
     }
 
     override fun onError(message: String) {
