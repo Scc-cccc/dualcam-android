@@ -53,6 +53,9 @@ class AvRecorder(private val context: Context) {
     private var audioDrainThread: Thread? = null
     private var drainLatch: CountDownLatch? = null
 
+    @Volatile private var videoSamplesWritten: Int = 0
+    @Volatile private var videoFormatAtMs: Long = 0L
+
     private var startTimestampUs: Long = 0L
     private var lastVideoPtsUs: Long = -1L
     private var lastAudioPtsUs: Long = -1L
@@ -130,6 +133,8 @@ class AvRecorder(private val context: Context) {
             videoTrackIndex = -1
             audioTrackIndex = -1
             muxerStarted = false
+            videoSamplesWritten = 0
+            videoFormatAtMs = 0L
             drainLatch = CountDownLatch(2)
 
             videoDrainThread = Thread({ drainEncoder(videoEncoder, isVideo = true) }, "VideoDrain").apply { start() }
@@ -158,7 +163,11 @@ class AvRecorder(private val context: Context) {
                 try { videoCodec?.signalEndOfInputStream() } catch (_: Exception) {}
                 try { audioThread?.join(1200) } catch (_: Exception) {}
                 val finished = drainLatch?.await(5, TimeUnit.SECONDS) ?: true
-                if (!finished) failure = "录像结束超时，文件可能不完整"
+                if (!finished) {
+                    failure = "录像结束超时，文件可能不完整"
+                } else if (!muxerStarted || videoSamplesWritten == 0) {
+                    failure = "录像失败：没有录到画面"
+                }
             } catch (e: Exception) {
                 failure = "录像保存失败：${e.message ?: e.javaClass.simpleName}"
             } finally {
@@ -247,7 +256,12 @@ class AvRecorder(private val context: Context) {
                     outputIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                         synchronized(muxerLock) {
                             val track = muxer?.addTrack(codec.outputFormat) ?: -1
-                            if (isVideo) videoTrackIndex = track else audioTrackIndex = track
+                            if (isVideo) {
+                                videoTrackIndex = track
+                                videoFormatAtMs = SystemClock.elapsedRealtime()
+                            } else {
+                                audioTrackIndex = track
+                            }
                             maybeStartMuxerLocked()
                         }
                     }
@@ -271,10 +285,24 @@ class AvRecorder(private val context: Context) {
                                 }
                                 bufferInfo.presentationTimeUs = pts
                                 val track = if (isVideo) videoTrackIndex else audioTrackIndex
+                                if (isVideo && !muxerStarted && audioTrackIndex < 0 &&
+                                    videoFormatAtMs > 0L &&
+                                    SystemClock.elapsedRealtime() - videoFormatAtMs > 1000L
+                                ) {
+                                    // Audio format never arrived; start with the
+                                    // video track alone so the file stays playable
+                                    // instead of leaving a broken MP4 behind.
+                                    try {
+                                        muxer?.start()
+                                        muxerStarted = true
+                                    } catch (_: Exception) {
+                                    }
+                                }
                                 val activeMuxer = muxer
                                 if (muxerStarted && activeMuxer != null && track >= 0) {
                                     try {
                                         activeMuxer.writeSampleData(track, outputBuffer, bufferInfo)
+                                        if (isVideo) videoSamplesWritten++
                                     } catch (_: Exception) {
                                     }
                                 }
