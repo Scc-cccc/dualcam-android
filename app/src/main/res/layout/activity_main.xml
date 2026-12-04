@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/black">
+
+    <android.opengl.GLSurfaceView
+        android:id="@+id/glView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top"
+        android:layout_margin="14dp"
+        android:orientation="vertical">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@color/glass"
+            android:orientation="horizontal"
+            android:padding="6dp">
+
+            <Button
+                android:id="@+id/dualToggleButton"
+                android:layout_width="wrap_content"
+                android:layout_height="44dp"
+                android:text="双摄：开"
+                android:textColor="@color/white" />
+
+            <Button
+                android:id="@+id/flipButton"
+                android:layout_width="wrap_content"
+                android:layout_height="44dp"
+                android:text="切换"
+                android:textColor="@color/white" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/statusText"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@color/glass"
+            android:padding="8dp"
+            android:textColor="@color/white"
+            android:textSize="13sp" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/timerText"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|center_horizontal"
+        android:layout_marginTop="16dp"
+        android:background="@color/glass"
+        android:padding="8dp"
+        android:text="00:00"
+        android:textColor="@color/white"
+        android:textSize="15sp"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:layout_margin="18dp"
+        android:gravity="center"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/modeButton"
+            android:layout_width="86dp"
+            android:layout_height="48dp"
+            android:text="录像"
+            android:textColor="@color/white" />
+
+        <Button
+            android:id="@+id/shutterButton"
+            android:layout_width="82dp"
+            android:layout_height="82dp"
+            android:layout_marginStart="28dp"
+            android:layout_marginEnd="28dp"
+            android:text="●"
+            android:textColor="@color/accent_red"
+            android:textSize="34sp" />
+
+        <Button
+            android:id="@+id/galleryHintButton"
+            android:layout_width="86dp"
+            android:layout_height="48dp"
+            android:enabled="false"
+            android:text="相册"
+            android:textColor="@color/white" />
+    </LinearLayout>
+</FrameLayout>
