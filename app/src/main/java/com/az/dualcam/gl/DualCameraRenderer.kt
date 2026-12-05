@@ -87,7 +87,11 @@ class DualCameraRenderer : GLSurfaceView.Renderer {
         // orientation; the extra shader rotation must be shifted by -90
         // degrees or the preview comes out sideways (verified on device).
         cropRotated[slot] = normalized == 90 || normalized == 270
-        rotations[slot] = (normalized + 270) % 360
+        // On the user's iQOO the front camera is correct with the -90 shift,
+        // but the back camera comes out upside down (verified on device
+        // 2026-12-05): the back slot needs another 180 degrees.
+        val extra = if (slot == SLOT_BACK) 180 else 0
+        rotations[slot] = (normalized + 270 + extra) % 360
         mirrors[slot] = mirror
         surfaceTextures[slot]?.setDefaultBufferSize(size.width, size.height)
     }
@@ -256,25 +260,46 @@ class DualCameraRenderer : GLSurfaceView.Renderer {
             listener?.onRendererError("录像失败：EGL 显示不可用")
             return
         }
-        val configs = arrayOfNulls<EGLConfig>(1)
-        val numConfigs = IntArray(1)
-        val attribs = intArrayOf(
-            EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
-            EGL14.EGL_SURFACE_TYPE, EGL14.EGL_WINDOW_BIT,
-            EGL14.EGL_RED_SIZE, 8,
-            EGL14.EGL_GREEN_SIZE, 8,
-            EGL14.EGL_BLUE_SIZE, 8,
-            EGL14.EGL_ALPHA_SIZE, 8,
-            EGLExt.EGL_RECORDABLE_ANDROID, 1,
-            EGL14.EGL_NONE
-        )
-        val ok = EGL14.eglChooseConfig(display, attribs, 0, configs, 0, 1, numConfigs, 0)
-        if (!ok || numConfigs[0] <= 0 || configs[0] == null) {
-            listener?.onRendererError("录像失败：找不到可录制的 EGL 配置")
-            return
-        }
         val surfaceAttribs = intArrayOf(EGL14.EGL_NONE)
-        val eglSurface = EGL14.eglCreateWindowSurface(display, configs[0], surface, surfaceAttribs, 0)
+        var eglSurface: android.opengl.EGLSurface? = null
+        // First choice: the config of the currently bound (preview) context.
+        // A surface created from a different, "recordable" config can be
+        // rejected by eglMakeCurrent on some drivers (EGL_BAD_MATCH), which
+        // silently starved the encoder on the user's iQOO.
+        val currentContext = EGL14.eglGetCurrentContext()
+        if (currentContext != null) {
+            val configId = IntArray(1)
+            if (EGL14.eglQueryContext(display, currentContext, EGL14.EGL_CONFIG_ID, configId, 0)) {
+                val byId = arrayOfNulls<EGLConfig>(1)
+                val byIdNum = IntArray(1)
+                val byIdAttribs = intArrayOf(EGL14.EGL_CONFIG_ID, configId[0], EGL14.EGL_NONE)
+                if (EGL14.eglChooseConfig(display, byIdAttribs, 0, byId, 0, 1, byIdNum, 0) &&
+                    byIdNum[0] > 0 && byId[0] != null
+                ) {
+                    eglSurface = EGL14.eglCreateWindowSurface(display, byId[0], surface, surfaceAttribs, 0)
+                }
+            }
+        }
+        if (eglSurface == null || eglSurface == EGL14.EGL_NO_SURFACE) {
+            val configs = arrayOfNulls<EGLConfig>(1)
+            val numConfigs = IntArray(1)
+            val attribs = intArrayOf(
+                EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
+                EGL14.EGL_SURFACE_TYPE, EGL14.EGL_WINDOW_BIT,
+                EGL14.EGL_RED_SIZE, 8,
+                EGL14.EGL_GREEN_SIZE, 8,
+                EGL14.EGL_BLUE_SIZE, 8,
+                EGL14.EGL_ALPHA_SIZE, 8,
+                EGLExt.EGL_RECORDABLE_ANDROID, 1,
+                EGL14.EGL_NONE
+            )
+            val ok = EGL14.eglChooseConfig(display, attribs, 0, configs, 0, 1, numConfigs, 0)
+            if (!ok || numConfigs[0] <= 0 || configs[0] == null) {
+                listener?.onRendererError("录像失败：找不到可录制的 EGL 配置")
+                return
+            }
+            eglSurface = EGL14.eglCreateWindowSurface(display, configs[0], surface, surfaceAttribs, 0)
+        }
         if (eglSurface == null || eglSurface == EGL14.EGL_NO_SURFACE) {
             listener?.onRendererError("录像失败：编码器 Surface 无法用于 OpenGL")
             return
