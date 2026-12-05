@@ -265,11 +265,11 @@ class DualCameraController(
             val state = states[facing] ?: continue
             val device = state.device ?: continue
             val session = state.session ?: continue
-            val previewSurface = state.previewSurface ?: continue
             val reader = state.imageReader ?: continue
             try {
                 val builder = device.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE)
-                builder.addTarget(previewSurface)
+                // Reader surface only: also targeting the preview
+                // SurfaceTexture makes the still request fail on some HALs.
                 builder.addTarget(reader.surface)
                 builder.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
                 builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
